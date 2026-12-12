@@ -1,0 +1,31 @@
+name: Build mod
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack source zip (phone upload)
+        run: |
+          if [ ! -f CMakeLists.txt ]; then unzip -o my_utility_mod_source.zip; fi
+      - name: Install NDK and Ninja
+        run: |
+          echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+      - name: Build and package
+        shell: pwsh
+        run: ./scripts/package.ps1 -Abi arm64-v8a -Ndk "$env:ANDROID_HOME/ndk/28.2.13676358"
+      - name: Verify binary
+        run: |
+          so=$(find build/arm64-v8a -name libmy_utility_mod.so | head -1)
+          bin="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$bin/llvm-readelf" -h "$so" | grep AArch64
+          "$bin/llvm-nm" -D --defined-only "$so" | grep PLGetModRegistration
+          "$bin/llvm-readelf" -d "$so" | grep libpreloader.so
+          unzip -l dist/*.levipack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: my_utility_mod
+          path: dist/*.levipack
+          if-no-files-found: error
